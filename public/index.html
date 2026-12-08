@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MiniTube</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: #0f0f0f; color: #f1f1f1; }
+    .hidden { display: none !important; }
+    .muted { color: #aaa; font-size: 13px; }
+
+    /* Navbar */
+    .navbar {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 24px; background: #202020; border-bottom: 1px solid #303030;
+    }
+    .brand { font-size: 22px; font-weight: bold; color: #ff4444; }
+
+    /* Buttons */
+    .btn { border: none; border-radius: 6px; padding: 9px 16px; font-weight: bold; cursor: pointer; color: #fff; }
+    .btn-primary { background: #ff4444; }
+    .btn-primary:hover { background: #e03a3a; }
+    .btn-danger { background: #3a3a3a; color: #ff7777; }
+    .btn-danger:hover { background: #4a4a4a; }
+    .btn-ghost { background: transparent; color: #ccc; }
+    .btn-ghost:hover { color: #fff; }
+
+    main { padding: 24px; max-width: 1200px; margin: 0 auto; }
+    h3 { margin: 24px 0 12px; }
+
+    /* Player section */
+    .watch { margin-bottom: 30px; }
+    .watch video { width: 100%; max-height: 70vh; background: #000; border-radius: 10px; }
+    .watch h2 { margin: 14px 0 6px; }
+    .watch-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .watch-desc { color: #ccc; white-space: pre-wrap; margin-top: 10px; }
+    .watch-msg { color: #ffaa55; margin-top: 8px; }
+
+    /* Video grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+    .card { background: #181818; border-radius: 10px; overflow: hidden; cursor: pointer; transition: transform .15s; }
+    .card:hover { transform: translateY(-3px); background: #222; }
+    .thumb {
+      height: 130px; display: flex; align-items: center; justify-content: center;
+      font-size: 40px; font-weight: bold; color: rgba(255,255,255,.85);
+      background: linear-gradient(135deg, #7a1f1f, #ff4444);
+    }
+    .thumb.processing { background: linear-gradient(135deg, #444, #666); }
+    .thumb.failed { background: linear-gradient(135deg, #222, #552222); }
+    .card-body { padding: 10px 12px 12px; }
+    .card-title { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+    .badge { font-size: 11px; padding: 3px 7px; border-radius: 4px; background: #333; color: #ddd; }
+    .badge.processing { background: #555; }
+    .badge.failed { background: #6a2222; }
+    .badge.ready { background: #1f4d2b; }
+
+    /* Upload modal */
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+    .modal-box { background: #202020; padding: 24px; border-radius: 12px; width: 100%; max-width: 420px; }
+    .modal-box h2 { margin-top: 0; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field label { font-size: 13px; color: #bbb; }
+    .field input, .field textarea {
+      background: #2a2a2a; color: #fff; border: 1px solid #3a3a3a; border-radius: 6px; padding: 10px; font-size: 14px;
+    }
+    .field textarea { min-height: 70px; resize: vertical; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+    #msg { color: #aaa; font-size: 14px; min-height: 20px; }
+  </style>
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="brand">&#9654; MiniTube</div>
+    <button id="openUpload" class="btn btn-primary">+ Upload</button>
+  </nav>
+
+  <main>
+    <!-- Player -->
+    <section id="watch" class="watch hidden">
+      <video id="player" controls></video>
+      <p id="watchMsg" class="watch-msg hidden"></p>
+      <h2 id="wTitle"></h2>
+      <div class="watch-meta">
+        <span id="wViews" class="muted"></span>
+        <div>
+          <button id="wDelete" class="btn btn-danger">Delete</button>
+          <button id="closeWatch" class="btn btn-ghost">Close</button>
+        </div>
+      </div>
+      <p id="wDesc" class="watch-desc"></p>
+    </section>
+
+    <!-- Video grid -->
+    <h3>Videos</h3>
+    <div id="grid" class="grid"></div>
+    <p id="empty" class="muted hidden">No videos yet. Click "+ Upload" to add one.</p>
+  </main>
+
+  <!-- Upload popup -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <h2>Upload a video</h2>
+      <form id="uploadForm">
+        <div class="field">
+          <label for="title">Title</label>
+          <input id="title" name="title" required />
+        </div>
+        <div class="field">
+          <label for="description">Description</label>
+          <textarea id="description" name="description"></textarea>
+        </div>
+        <div class="field">
+          <label for="video">Video file (max 50 MB)</label>
+          <input id="video" type="file" name="video" accept="video/*" required />
+        </div>
+        <p id="msg"></p>
+        <div class="modal-actions">
+          <button type="button" id="cancelUpload" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="submitUpload" class="btn btn-primary">Upload</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const grid = document.getElementById('grid');
+    const empty = document.getElementById('empty');
+    const watch = document.getElementById('watch');
+    const player = document.getElementById('player');
+    const watchMsg = document.getElementById('watchMsg');
+    let currentId = null;
+
+    // ---------- Video list ----------
+    async function loadVideos() {
+      const res = await fetch('/api/videos');
+      const videos = await res.json();
+      renderGrid(videos);
+    }
+
+    function renderGrid(videos) {
+      grid.textContent = '';
+      empty.classList.toggle('hidden', videos.length > 0);
+
+      videos.forEach((v) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        const thumb = document.createElement('div');
+        thumb.className = 'thumb ' + v.status;
+        thumb.textContent = v.title.charAt(0).toUpperCase();
+
+        const body = document.createElement('div');
+        body.className = 'card-body';
+
+        const title = document.createElement('div');
+        title.className = 'card-title';
+        title.textContent = v.title;
+
+        const row = document.createElement('div');
+        row.className = 'card-row';
+
+        const badge = document.createElement('span');
+        badge.className = 'badge ' + v.status;
+        badge.textContent = v.status === 'ready' ? `${v.views} views` : v.status;
+
+        const del = document.createElement('button');
+        del.className = 'btn btn-danger';
+        del.style.padding = '5px 10px';
+        del.style.fontSize = '12px';
+        del.textContent = 'Delete';
+        del.onclick = (e) => {
+          e.stopPropagation();
+          deleteVideo(v._id);
+        };
+
+        row.append(badge, del);
+        body.append(title, row);
+        card.append(thumb, body);
+
+        if (v.status === 'ready') card.onclick = () => openVideo(v);
+        grid.appendChild(card);
+      });
+    }
+
+    // ---------- Player ----------
+    async function openVideo(v) {
+      currentId = v._id;
+      watch.classList.remove('hidden');
+      watchMsg.classList.add('hidden');
+      document.getElementById('wTitle').textContent = v.title;
+      document.getElementById('wDesc').textContent = v.description || '';
+
+      player.src = `/api/videos/${v._id}/stream`;
+      player.load();
+      player.play().catch(() => {}); // autoplay may be blocked; user can press play
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      const res = await fetch(`/api/videos/${v._id}/view`, { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        document.getElementById('wViews').textContent = `${data.views} views`;
+      }
+      loadVideos();
+    }
+
+    player.onerror = () => {
+      watchMsg.textContent = 'This video could not be played. Try deleting it and uploading again.';
+      watchMsg.classList.remove('hidden');
+    };
+
+    function closeWatch() {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+      watch.classList.add('hidden');
+      currentId = null;
+    }
+    document.getElementById('closeWatch').onclick = closeWatch;
+
+    document.getElementById('wDelete').onclick = () => {
+      if (currentId) deleteVideo(currentId);
+    };
+
+    // ---------- Delete ----------
+    async function deleteVideo(id) {
+      if (!confirm('Delete this video? This cannot be undone.')) return;
+      const res = await fetch(`/api/videos/${id}`, { method: 'DELETE' });
+      if (currentId === id) closeWatch();
+      if (!res.ok) alert('Could not delete the video.');
+      loadVideos();
+    }
+
+    // ---------- Upload popup ----------
+    const modal = document.getElementById('modal');
+    const form = document.getElementById('uploadForm');
+    const msg = document.getElementById('msg');
+    const submitBtn = document.getElementById('submitUpload');
+
+    document.getElementById('openUpload').onclick = () => modal.classList.remove('hidden');
+    document.getElementById('cancelUpload').onclick = () => modal.classList.add('hidden');
+    modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      submitBtn.disabled = true;
+      msg.textContent = 'Uploading...';
+
+      const res = await fetch('/api/videos', { method: 'POST', body: new FormData(form) });
+      submitBtn.disabled = false;
+
+      if (res.ok) {
+        msg.textContent = 'Uploaded! It will appear in the list once processing finishes.';
+        form.reset();
+        setTimeout(() => modal.classList.add('hidden'), 1200);
+        loadVideos();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        msg.textContent = 'Error: ' + (data.error || 'upload failed');
+      }
+    };
+
+    // Start up and keep the list fresh (so "processing" turns into "ready")
+    loadVideos();
+    setInterval(loadVideos, 3000);
+  </script>
+</body>
+</html>

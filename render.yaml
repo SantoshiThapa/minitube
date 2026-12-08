@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: minitube-web
+    runtime: node
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: NODE_VERSION
+        value: "20"
+
+  - type: worker
+    name: minitube-processor
+    runtime: node
+    buildCommand: npm install
+    startCommand: node workers/processor.js
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: NODE_VERSION
+        value: "20"
+
+  - type: worker
+    name: minitube-stats
+    runtime: node
+    buildCommand: npm install
+    startCommand: node workers/stats.js
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: NODE_VERSION
+        value: "20"
+
+  - type: worker
+    name: minitube-cleanup
+    runtime: node
+    buildCommand: npm install
+    startCommand: node workers/cleanup.js
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: NODE_VERSION
+        value: "20"
