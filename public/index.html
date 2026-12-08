@@ -46,9 +46,11 @@
       height: 130px; display: flex; align-items: center; justify-content: center;
       font-size: 40px; font-weight: bold; color: rgba(255,255,255,.85);
       background: linear-gradient(135deg, #7a1f1f, #ff4444);
+      position: relative; overflow: hidden;
     }
     .thumb.processing { background: linear-gradient(135deg, #444, #666); }
     .thumb.failed { background: linear-gradient(135deg, #222, #552222); }
+    .thumb-video { width: 100%; height: 100%; object-fit: cover; background: #000; pointer-events: none; }
     .card-body { padding: 10px 12px 12px; }
     .card-title { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
@@ -149,9 +151,20 @@
         const card = document.createElement('div');
         card.className = 'card';
 
+        // Thumbnail: first frame of the video when ready, otherwise a letter
         const thumb = document.createElement('div');
         thumb.className = 'thumb ' + v.status;
-        thumb.textContent = v.title.charAt(0).toUpperCase();
+
+        if (v.status === 'ready') {
+          const vid = document.createElement('video');
+          vid.src = `/api/videos/${v._id}/stream#t=0.5`;
+          vid.preload = 'metadata';
+          vid.muted = true;
+          vid.className = 'thumb-video';
+          thumb.appendChild(vid);
+        } else {
+          thumb.textContent = v.title.charAt(0).toUpperCase();
+        }
 
         const body = document.createElement('div');
         body.className = 'card-body';
@@ -196,7 +209,7 @@
 
       player.src = `/api/videos/${v._id}/stream`;
       player.load();
-      player.play().catch(() => {}); // autoplay may be blocked; user can press play
+      player.play().catch(() => {});
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
       const res = await fetch(`/api/videos/${v._id}/view`, { method: 'POST' });
@@ -263,7 +276,7 @@
       }
     };
 
-    // Start up and keep the list fresh (so "processing" turns into "ready")
+    // Start up and keep the list fresh
     loadVideos();
     setInterval(loadVideos, 3000);
   </script>
