@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const multer = require('multer');
 const path = require('path');
 const Video = require('./models/Video');
+const { processNext, refreshStats, cleanup } = require('./jobs');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -20,9 +21,10 @@ function videoBucket() {
   return new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'videos' });
 }
 
+// Health check (also used by cron-job.org to keep the service awake)
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 
-// List all videos (any status), newest first
+// List all videos, newest first
 app.get('/api/videos', async (req, res) => {
   const videos = await Video.find().sort({ createdAt: -1 }).limit(100);
   res.json(videos);
@@ -61,7 +63,7 @@ app.post('/api/videos', upload.single('video'), async (req, res) => {
   }
 });
 
-// Stream the video (supports Range requests so the browser can play and seek)
+// Stream the video (supports Range requests for playback and seeking)
 app.get('/api/videos/:id/stream', async (req, res) => {
   try {
     const video = await Video.findById(req.params.id);
@@ -88,7 +90,6 @@ app.get('/api/videos/:id/stream', async (req, res) => {
         'Content-Range': `bytes ${start}-${end}/${total}`,
         'Content-Length': end - start + 1,
       });
-      // GridFS end is exclusive, so add 1
       bucket
         .openDownloadStream(video.fileId, { start, end: end + 1 })
         .on('error', () => res.end())
@@ -132,16 +133,25 @@ app.delete('/api/videos/:id', async (req, res) => {
   }
 });
 
+// Stats written by the stats job
 app.get('/api/stats', async (req, res) => {
   const stats = await mongoose.connection.db.collection('stats').findOne({ _id: 'global' });
-  res.json(stats || { message: 'No stats yet. Wait about a minute for the stats worker.' });
+  res.json(stats || { message: 'No stats yet. Wait about a minute.' });
 });
 
+// Start: connect to the database, then start the website AND the three jobs
 mongoose
   .connect(process.env.MONGODB_URI)
   .then(() => {
-    console.log('Web: connected to MongoDB');
-    app.listen(PORT, () => console.log(`Web: running on port ${PORT}`));
+    console.log('Connected to MongoDB');
+    app.listen(PORT, () => console.log(`Running on port ${PORT}`));
+
+    // Job timers (run inside this one service)
+    const run = (name, fn) => fn().catch((err) => console.error(`${name} error:`, err.message));
+    setInterval(() => run('Processor', processNext), 5 * 1000);       // every 5 seconds
+    setInterval(() => run('Stats', refreshStats), 60 * 1000);         // every 1 minute
+    setInterval(() => run('Cleanup', cleanup), 10 * 60 * 1000);       // every 10 minutes
+    run('Stats', refreshStats);                                       // run once at start
   })
   .catch((err) => {
     console.error('Could not connect to MongoDB:', err.message);
